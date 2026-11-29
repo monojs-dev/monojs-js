@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { MonoJS } from '../monojs';
+
+function evaluate(code: string): any {
+  return new MonoJS().evaluate(code);
+}
+
+/**
+ * Living spec for known dialect restrictions. These are deliberate limits, not
+ * regressions: if one of these tests starts failing, the restriction changed and
+ * the docs must be updated with it.
+ */
+describe('dialect limits', () => {
+  it('fun is declaration-only: no function expressions', () => {
+    expect(() => evaluate('const f = fun () { return 1; }; f()')).toThrow(/Unexpected token "fun"/);
+  });
+
+  it('var is not supported', () => {
+    expect(() => evaluate('var x = 1; x')).toThrow(/var is not defined/);
+  });
+
+  it('exported functions have no local name', () => {
+    expect(() => evaluate('export fun f() { return 1; } f()')).toThrow(/f is not defined/);
+  });
+
+  it('a top-level block declaration used by a nested function is rejected', () => {
+    expect(() =>
+      evaluate('if (true) { const x = 1; } fun caller() { return x; } caller()')
+    ).toThrow(/Cannot capture|is not defined/);
+  });
+});
+
+describe('function declaration order (hoisting)', () => {
+  it('can call a helper declared above the caller', () => {
+    expect(evaluate('fun helper() { return 1; } fun caller() { return helper(); } caller()')).toBe(
+      1
+    );
+  });
+
+  it('can call a helper declared below the caller', () => {
+    expect(evaluate('fun caller() { return helper(); } fun helper() { return 1; } caller()')).toBe(
+      1
+    );
+  });
+
+  it('supports mutual recursion regardless of order', () => {
+    expect(
+      evaluate(
+        [
+          'fun even(n) { return n === 0 ? true : odd(n - 1); }',
+          'fun odd(n) { return n === 0 ? false : even(n - 1); }',
+          'even(4)',
+        ].join('\n')
+      )
+    ).toBe(true);
+  });
+
+  it('supports a helper chain declared above the entry point', () => {
+    expect(
+      evaluate(
+        [
+          'fun normalize(r) { return { id: r.id }; }',
+          'fun mapAll(rs) { return rs.map((r) => normalize(r)); }',
+          'fun run(rs) { return mapAll(rs); }',
+          'run([{ id: 7 }])',
+        ].join('\n')
+      )
+    ).toEqual([{ id: 7 }]);
+  });
+
+  it('allows a class method to call a module-level helper', () => {
+    expect(
+      evaluate(
+        ['fun helper() { return 3; }', 'class A { m() { return helper(); } }', 'new A().m()'].join(
+          '\n'
+        )
+      )
+    ).toBe(3);
+  });
+
+  it('works with an arrow helper declared above the caller', () => {
+    expect(evaluate('const helper = () => 1; fun caller() { return helper(); } caller()')).toBe(1);
+  });
+});
+
+/**
+ * Locals, parameters and captures must shadow module-level names (ordinary JS
+ * scoping). `moduleCells` is only a fallback in function scope.
+ */
+describe('shadowing module-level names', () => {
+  it('a local const shadows a module const', () => {
+    expect(evaluate('const v = 1; fun f() { const v = 5; return v; } f()')).toBe(5);
+    expect(evaluate('const v = 1; fun f() { const v = 5; return v; } f(); v')).toBe(1);
+  });
+
+  it('a parameter shadows a module const', () => {
+    expect(evaluate('const x = 1; fun f(x) { return x; } f(2)')).toBe(2);
+  });
+
+  it('a parameter shadows a module function', () => {
+    expect(evaluate('fun x() { return 1; } fun f(x) { return x; } f(2)')).toBe(2);
+  });
+
+  it('a local function shadows a module function', () => {
+    expect(
+      evaluate(
+        'fun helper() { return 1; } fun f() { const helper = () => 2; return helper(); } f()'
+      )
+    ).toBe(2);
+  });
+
+  it('a shadowing parameter can be reassigned without touching the module value', () => {
+    expect(evaluate('let n = 1; fun f(n) { n = n + 1; return n; } f(5)')).toBe(6);
+    expect(evaluate('let n = 1; fun f(n) { n = n + 1; return n; } f(5); n')).toBe(1);
+  });
+
+  it('a nested helper sees the shadowing local, not the module value', () => {
+    expect(
+      evaluate(
+        'const x = 1; fun outer() { const x = 2; fun inner() { return x; } return inner(); } outer()'
+      )
+    ).toBe(2);
+  });
+
+  it('destructuring shadows a module const', () => {
+    expect(evaluate('const a = 1; fun f(o) { const { a } = o; return a; } f({ a: 7 })')).toBe(7);
+  });
+
+  it('a loop binding shadows a module const', () => {
+    expect(
+      evaluate(
+        'const item = 100; fun f(xs) { let s = 0; for (const item of xs) { s = s + item; } return s; } f([1, 2])'
+      )
+    ).toBe(3);
+  });
+
+  it('a for-let binding shadows a module let', () => {
+    expect(
+      evaluate(
+        'let i = 10; fun f() { let s = 0; for (let i = 0; i < 3; i = i + 1) { s = s + i; } return s; } f()'
+      )
+    ).toBe(3);
+  });
+
+  it('a destructured parameter shadows a module const', () => {
+    expect(evaluate('const a = 1; fun f({ a }) { return a; } f({ a: 9 })')).toBe(9);
+  });
+
+  it('a default parameter shadows a module const', () => {
+    expect(evaluate('const x = 1; fun f(x = 5) { return x; } f()')).toBe(5);
+  });
+
+  it('a method local and parameter shadow a module const', () => {
+    expect(
+      evaluate('const x = 1; class A { m(x) { const y = x + 1; return y; } } new A().m(7)')
+    ).toBe(8);
+  });
+
+  it('module-level assignment still writes the module cell', () => {
+    expect(evaluate('let counter = 0; fun bump() { counter = counter + 1; } bump(); counter')).toBe(
+      1
+    );
+  });
+
+  it('assignment to a module const is still rejected', () => {
+    expect(() => evaluate('const c = 1; fun f() { c = 2; } f()')).toThrow(/constant/i);
+  });
+});
+
+describe('captures inside nested helpers', () => {
+  it('captures a function-local variable from a nested helper', () => {
+    expect(
+      evaluate('fun outer() { const v = 5; fun inner() { return v; } return inner(); } outer()')
+    ).toBe(5);
+  });
+
+  it('captures a mutable function-local from a nested helper', () => {
+    expect(
+      evaluate(
+        'fun outer() { let n = 0; fun bump() { n = n + 1; } bump(); bump(); return n; } outer()'
+      )
+    ).toBe(2);
+  });
+
+  it('assigns to a captured parameter from a nested helper', () => {
+    expect(evaluate('fun outer(n) { fun inner() { n = 5; } inner(); return n; } outer(0)')).toBe(5);
+  });
+});

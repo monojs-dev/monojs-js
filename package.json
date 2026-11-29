@@ -1,0 +1,66 @@
+{
+  "name": "monojs",
+  "version": "0.1.0-alpha.0",
+  "description": "Portable register-based bytecode VM for safely running untrusted JavaScript in Node.js and the browser.",
+  "license": "MIT",
+  "author": "Dmitriy Martyushev <dangozero@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/monojs-dev/monojs-js.git"
+  },
+  "homepage": "https://github.com/monojs-dev/monojs-js#readme",
+  "bugs": {
+    "url": "https://github.com/monojs-dev/monojs-js/issues"
+  },
+  "keywords": [
+    "vm",
+    "sandbox",
+    "bytecode",
+    "interpreter",
+    "isolate",
+    "compiler",
+    "register-based"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/node/index.js",
+  "module": "./dist/browser/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "browser": "./dist/browser/index.js",
+      "node": "./dist/node/index.js",
+      "import": "./dist/browser/index.js",
+      "require": "./dist/node/index.js"
+    }
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "npm run clean && npm run build:types && npm run build:node && npm run build:browser",
+    "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/types -p tsconfig.esm.json",
+    "build:node": "esbuild src/index.ts --bundle --format=cjs --platform=node --outfile=dist/node/index.js --sourcemap",
+    "build:browser": "esbuild src/monojs.ts --bundle --format=esm --platform=browser --outfile=dist/browser/index.js --sourcemap",
+    "clean": "rimraf dist",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "esbuild": "0.28.1",
+    "prettier": "3.9.6",
+    "rimraf": "^6.1.3",
+    "typescript": "5.7.3",
+    "vitest": "^4.1.11"
+  }
+}
