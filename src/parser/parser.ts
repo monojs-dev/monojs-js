@@ -287,6 +287,7 @@ export class Parser {
         const quote = ch;
         const startLine = line;
         const startColumn = column;
+        const startIndex = i;
         i++;
         column++;
         let value = '';
@@ -358,7 +359,7 @@ export class Parser {
           throw new SyntaxError(`Unterminated string at ${startLine}:${startColumn}`);
         }
 
-        const tokenStart = i - value.length - 2;
+        const tokenStart = startIndex;
         tokens.push({
           type: TokenType.String,
           value,
@@ -376,6 +377,7 @@ export class Parser {
       if (ch === '`') {
         const startLine = line;
         const startColumn = column;
+        const startIndex = i;
         i++;
         column++;
         let value = '';
@@ -447,7 +449,7 @@ export class Parser {
           throw new SyntaxError(`Unterminated template literal at ${startLine}:${startColumn}`);
         }
 
-        const tokenStart = i - value.length - 2;
+        const tokenStart = startIndex;
         tokens.push({
           type: TokenType.Template,
           value,
@@ -2223,7 +2225,11 @@ export class Parser {
       this.expect('}');
       body = this.createNode<BlockStatement>('BlockStatement', startToken, { body: statements });
     } else {
-      body = this.parseExpression();
+      // Arrow expression body is an `AssignmentExpression`, not a full comma /
+      // `SequenceExpression`. Using `parseExpression(1)` stops at a top-level
+      // comma, so in `f((a, b) => a + b, 0)` the `, 0` is the next *argument*
+      // rather than being swallowed into the arrow body.
+      body = this.parseExpression(1);
       expression = true;
     }
 
