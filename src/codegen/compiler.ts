@@ -3681,6 +3681,7 @@ export class Compiler {
     return targetReg;
   }
 
+
   private compileSuperExpression(context: CompileContext, emitter: InstructionEmitter): number {
     return context.allocator.getSuperReg();
   }
