@@ -22,6 +22,6 @@ export interface FunctionTemplate {
   sourceMap?: SourceMapEntry[];
   code: Int32Array;
   functions: FunctionTemplate[];
-  classes: ClassTemplate[]
+  classes: ClassTemplate[];
   loc?: SourceLocation;
 }

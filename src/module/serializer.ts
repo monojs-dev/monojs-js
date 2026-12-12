@@ -438,7 +438,7 @@ function decodeTemplate(t: EncodedModuleTemplate): ModuleTemplate {
 // public API
 // ---------------------------------------------------------------------------
 
-function hashSource(source: string): string {
+export function hashSource(source: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < source.length; i++) {
     hash ^= source.charCodeAt(i);
