@@ -5,6 +5,39 @@ function evaluate(code: string): any {
   return new MonoJS().evaluate(code);
 }
 
+describe('captured bindings re-initialised per iteration', () => {
+  // Regression: a `const`/`let` declared inside a loop body that is captured by
+  // a closure used to throw "Variable already initialized" on the 2nd iteration.
+  it('a captured const inside a for-of loop does not throw on re-iteration', () => {
+    expect(
+      evaluate(
+        '(() => { const out=[]; for (const x of [1,2,3]) { const y = x * 2; const f = () => y; out.push(f()); } return out; })()'
+      )
+    ).toEqual([2, 4, 6]);
+  });
+});
+
+describe('arrow expression body in argument position', () => {
+  // Regression: an unparenthesised arrow as a call/method argument must stop at
+  // the argument separator `,` — the trailing argument is NOT part of the body.
+  it('reduce with an inline expression-bodied reducer and initial value', () => {
+    expect(evaluate('[5, 6].reduce((a, b) => a + b, 0)')).toBe(11);
+  });
+
+  it('reduce builds an object with an inline spread reducer', () => {
+    expect(
+      evaluate(
+        '[{ id: 1, title: "A" }, { id: 2, title: "B" }].reduce((acc, r) => ({ ...acc, [r.title]: r.id }), {})'
+      )
+    ).toEqual({ A: 1, B: 2 });
+  });
+
+  it('a plain call keeps the trailing argument out of the arrow body', () => {
+    // `(a, b) => a + b` is arg 1 (ignored), `5` is arg 2 (returned).
+    expect(evaluate('const second = (fn, value) => value; second((a, b) => a + b, 5)')).toBe(5);
+  });
+});
+
 /**
  * Living spec for known dialect restrictions. These are deliberate limits, not
  * regressions: if one of these tests starts failing, the restriction changed and
