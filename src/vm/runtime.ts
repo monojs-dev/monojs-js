@@ -377,9 +377,11 @@ export class Runtime {
 
         case Opcode.InitUpval: {
           const cell = upvalues[ra];
-          if (cell.initialized) {
-            throw new RuntimeError('Variable already initialized');
-          }
+          // A captured binding is (re)initialised once per scope entry. Loop
+          // bodies and async resumption can legitimately re-run the same
+          // declaration with a fresh binding, so a second `InitUpval` must
+          // overwrite rather than throw (previously crashed valid programs with
+          // a misleading "Variable already initialized").
           cell.value = regs[r2];
           cell.initialized = true;
           ip++;
@@ -411,9 +413,8 @@ export class Runtime {
 
         case Opcode.InitCell: {
           const cell = scope.cells[ra];
-          if (cell.initialized) {
-            throw new RuntimeError('Variable already initialized');
-          }
+          // See `InitUpval`: re-initialisation of an existing cell is legal
+          // (loop scope / async resumption) and overwrites the binding.
           cell.value = regs[r2];
           cell.initialized = true;
           ip++;
@@ -1329,6 +1330,8 @@ export class Runtime {
 
             if (elm != null && elm[obj_has_spread]) {
               arr.push(...elm);
+              // Don't leak the spread marker onto the (reused) source array.
+              delete (elm as any)[obj_has_spread];
             } else {
               arr.push(elm);
             }
@@ -1346,6 +1349,10 @@ export class Runtime {
 
             if (typeof key === 'object' && key?.[obj_has_spread]) {
               obj = Object.assign(obj, key);
+              // Don't leak the spread marker onto either side: the result object
+              // and the (reused) source object must stay clean.
+              delete (obj as any)[obj_has_spread];
+              delete (key as any)[obj_has_spread];
             } else {
               obj[key] = value;
             }
