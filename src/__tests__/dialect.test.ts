@@ -225,9 +225,9 @@ describe('nested control-flow labels are unique', () => {
   // taken *before* sub-expressions were compiled, so nested constructs got the
   // same label name — "Label \"logical_end_N\" already exists".
   it('chained logical expressions compile and evaluate', () => {
-    expect(evaluate('const f = (a, b, c) => a && b && c; [f(1, 2, 3), f(1, 0, 3), f(0, 2, 3)]')).toEqual([
-      true, 0, 0,
-    ].map((v) => (v === true ? 3 : v)));
+    expect(
+      evaluate('const f = (a, b, c) => a && b && c; [f(1, 2, 3), f(1, 0, 3), f(0, 2, 3)]')
+    ).toEqual([true, 0, 0].map((v) => (v === true ? 3 : v)));
   });
 
   it('a logical expression inside an if condition with a return works', () => {
@@ -282,5 +282,37 @@ describe('compound assignment on module-level bindings', () => {
         f() + outer;
       `)
     ).toBe(9);
+  });
+});
+
+describe('ASI after break/continue', () => {
+  // Regression: `if (cond) continue` followed by a newline and an assignment
+  // used to be parsed as `continue <identifier>` (a labelled continue), so the
+  // next statement's `=` threw `Unexpected token "="`. A break/continue label
+  // may only start on the same line as the keyword.
+  it('an unbraced `if (...) continue` does not swallow the next statement', () => {
+    expect(
+      evaluate(`
+        let s = 0;
+        for (let i = 0; i < 4; i++) {
+          if (i === 1) continue
+          s = s + i;
+        }
+        s;
+      `)
+    ).toBe(5);
+  });
+
+  it('an unbraced `if (...) break` does not swallow the next statement', () => {
+    expect(
+      evaluate(`
+        let s = 0;
+        for (let i = 0; i < 4; i++) {
+          if (i === 2) break
+          s = s + i;
+        }
+        s;
+      `)
+    ).toBe(1);
   });
 });

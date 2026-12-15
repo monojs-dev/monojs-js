@@ -1041,7 +1041,12 @@ export class Parser {
   private parseBreakStatement(): BreakStatement {
     const startToken = this.expect('break');
     let label: Identifier | null = null;
-    if (this.current().type === TokenType.Identifier && !this.is(';')) {
+    // A label must start on the same line as `break` (ASI: a newline ends the statement).
+    if (
+      this.current().type === TokenType.Identifier &&
+      !this.is(';') &&
+      this.current().line === startToken.line
+    ) {
       label = this.parseIdentifier();
     }
     this.match(';');
@@ -1051,7 +1056,12 @@ export class Parser {
   private parseContinueStatement(): ContinueStatement {
     const startToken = this.expect('continue');
     let label: Identifier | null = null;
-    if (this.current().type === TokenType.Identifier && !this.is(';')) {
+    // A label must start on the same line as `continue` (ASI: a newline ends the statement).
+    if (
+      this.current().type === TokenType.Identifier &&
+      !this.is(';') &&
+      this.current().line === startToken.line
+    ) {
       label = this.parseIdentifier();
     }
     this.match(';');
