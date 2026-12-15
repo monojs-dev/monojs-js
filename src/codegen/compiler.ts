@@ -561,7 +561,7 @@ export class Compiler {
     }
 
     // finally
-    const postLabel = `ret_post_${emitter.getInstructionCount()}`;
+    const postLabel = emitter.nextLabel('ret_post');
 
     const setIp = emitter.emit(Opcode.SetCompletion, returnReg, 0, 0);
     emitter.patchAbsolute(setIp, postLabel, 3);
@@ -581,7 +581,7 @@ export class Compiler {
     context.allocator.enterScope();
     const testReg = this.compileExpression(stmt.test, context, emitter);
 
-    const elseLabel = `else_${emitter.getInstructionCount()}`;
+    const elseLabel = emitter.nextLabel('else');
 
     emitter.emitJump(Opcode.JumpIfFalse, elseLabel, testReg);
     context.allocator.freeTemp(testReg);
@@ -589,7 +589,7 @@ export class Compiler {
     this.compileStatement(stmt.consequent, context, emitter);
 
     if (stmt.alternate) {
-      const endLabel = `end_${emitter.getInstructionCount()}`;
+      const endLabel = emitter.nextLabel('end');
       emitter.emitJump(Opcode.Jump, endLabel);
 
       emitter.createLabel(elseLabel);
@@ -607,7 +607,7 @@ export class Compiler {
     context: CompileContext,
     emitter: InstructionEmitter
   ): void {
-    const endLabel = `switch_end_${emitter.getInstructionCount()}`;
+    const endLabel = emitter.nextLabel('switch_end');
 
     const discReg = this.compileExpression(stmt.discriminant, context, emitter);
     this.breakLabels.push({ label: endLabel, exitDepth: context.exitDepth });
@@ -616,7 +616,7 @@ export class Compiler {
     const caseTests: number[] = [];
 
     for (let i = 0; i < stmt.cases.length; i++) {
-      const caseLabel = `case_${i}_${emitter.getInstructionCount()}`;
+      const caseLabel = emitter.nextLabel('case_' + i);
       caseLabels.push(caseLabel);
 
       if (stmt.cases[i].test) {
@@ -662,8 +662,8 @@ export class Compiler {
     emitter: InstructionEmitter
   ): void {
     context.allocator.enterScope();
-    const startLabel = `while_start_${emitter.getInstructionCount()}`;
-    const endLabel = `while_end_${emitter.getInstructionCount()}`;
+    const startLabel = emitter.nextLabel('while_start');
+    const endLabel = emitter.nextLabel('while_end');
 
     this.breakLabels.push({ label: endLabel, exitDepth: context.exitDepth });
     this.continueLabels.push({ label: startLabel, exitDepth: context.exitDepth });
@@ -692,8 +692,8 @@ export class Compiler {
     emitter: InstructionEmitter
   ): void {
     context.allocator.enterScope();
-    const startLabel = `do_start_${emitter.getInstructionCount()}`;
-    const endLabel = `do_end_${emitter.getInstructionCount()}`;
+    const startLabel = emitter.nextLabel('do_start');
+    const endLabel = emitter.nextLabel('do_end');
 
     this.breakLabels.push({ label: endLabel, exitDepth: context.exitDepth });
     this.continueLabels.push({ label: startLabel, exitDepth: context.exitDepth });
@@ -724,9 +724,9 @@ export class Compiler {
     context.inTopLevel = false;
 
     context.allocator.enterScope();
-    const startLabel = `for_start_${emitter.getInstructionCount()}`;
-    const updateLabel = `for_update_${emitter.getInstructionCount()}`;
-    const endLabel = `for_end_${emitter.getInstructionCount()}`;
+    const startLabel = emitter.nextLabel('for_start');
+    const updateLabel = emitter.nextLabel('for_update');
+    const endLabel = emitter.nextLabel('for_end');
 
     this.breakLabels.push({ label: endLabel, exitDepth: context.exitDepth });
     this.continueLabels.push({ label: updateLabel, exitDepth: context.exitDepth });
@@ -786,7 +786,7 @@ export class Compiler {
     const fbIdx = emitter.allocFeedback();
     emitter.emit(Opcode.GetNamedProp, returnMethodReg, iteratorReg, returnIndex, fbIdx);
 
-    const skipLabel = `close_skip_${emitter.getInstructionCount()}`;
+    const skipLabel = emitter.nextLabel('close_skip');
     emitter.emitJump(Opcode.JumpIfFalse, skipLabel, returnMethodReg);
 
     const callBlock = context.allocator.allocCallBlock(2);
@@ -815,11 +815,11 @@ export class Compiler {
 
     context.allocator.enterScope();
 
-    const startLabel = `forof_start_${emitter.getInstructionCount()}`;
-    const loopLabel = `forof_loop_${emitter.getInstructionCount()}`;
-    const breakLabel = `forof_break_${emitter.getInstructionCount()}`;
-    const rethrowLabel = `forof_rethrow_${emitter.getInstructionCount()}`;
-    const endLabel = `forof_end_${emitter.getInstructionCount()}`;
+    const startLabel = emitter.nextLabel('forof_start');
+    const loopLabel = emitter.nextLabel('forof_loop');
+    const breakLabel = emitter.nextLabel('forof_break');
+    const rethrowLabel = emitter.nextLabel('forof_rethrow');
+    const endLabel = emitter.nextLabel('forof_end');
 
     const iterableReg = this.compileExpression(stmt.right, context, emitter);
     emitter.emit(Opcode.GetIterator, iterableReg, stmt.await ? 1 : 0, 0);
@@ -1019,7 +1019,7 @@ export class Compiler {
     }
 
     // finally
-    const postLabel = `jmp_post_${emitter.getInstructionCount()}`;
+    const postLabel = emitter.nextLabel('jmp_post');
 
     const setIp = emitter.emit(Opcode.SetJumpCompletion, 0, 0, 0);
     emitter.patchAbsolute(setIp, targetLabel, 2);
@@ -1062,9 +1062,9 @@ export class Compiler {
     const hasCatch = !!stmt.handler;
     const hasFinally = !!stmt.finalizer;
 
-    const catchLabel = hasCatch ? `catch_${emitter.getInstructionCount()}` : null;
-    const finallyLabel = hasFinally ? `finally_${emitter.getInstructionCount()}` : null;
-    const endLabel = `end_try_${emitter.getInstructionCount()}`;
+    const catchLabel = hasCatch ? emitter.nextLabel('catch') : null;
+    const finallyLabel = hasFinally ? emitter.nextLabel('finally') : null;
+    const endLabel = emitter.nextLabel('end_try');
 
     const catchReg = hasCatch ? context.allocator.allocTemp() : -1;
 
@@ -2646,7 +2646,7 @@ export class Compiler {
     emitter: InstructionEmitter
   ): number {
     const dest = context.allocator.allocTemp();
-    const endLabel = `logical_end_${emitter.getInstructionCount()}`;
+    const endLabel = emitter.nextLabel('logical_end');
 
     const left = this.compileExpression(expr.left, context, emitter);
     emitter.emit(Opcode.Mov, dest, left, 0);
@@ -2721,8 +2721,8 @@ export class Compiler {
       const member = argument;
 
       if (member.optional) {
-        const skipLabel = `opt_skip_${emitter.getInstructionCount()}`;
-        const endLabel = `opt_end_${emitter.getInstructionCount()}`;
+        const skipLabel = emitter.nextLabel('opt_skip');
+        const endLabel = emitter.nextLabel('opt_end');
         const objReg = this.compileMemberObject(member, context, emitter);
         emitter.emitJump(Opcode.JumpIfNullish, skipLabel, objReg);
         this.emitMemberAccess(member, 'del', dest, 0, context, emitter, objReg);
@@ -2761,8 +2761,8 @@ export class Compiler {
     context: CompileContext,
     emitter: InstructionEmitter
   ): void {
-    const skipLabel = `opt_skip_${emitter.getInstructionCount()}`;
-    const endLabel = `opt_end_${emitter.getInstructionCount()}`;
+    const skipLabel = emitter.nextLabel('opt_skip');
+    const endLabel = emitter.nextLabel('opt_end');
 
     const objReg = this.compileMemberObject(member, context, emitter);
     emitter.emitJump(Opcode.JumpIfNullish, skipLabel, objReg);
@@ -2803,8 +2803,8 @@ export class Compiler {
 
         const nargs = expr.arguments.length;
 
-        const skipLabel = expr.optional ? `opt_skip_${emitter.getInstructionCount()}` : null;
-        const endLabel = expr.optional ? `opt_end_${emitter.getInstructionCount()}` : null;
+        const skipLabel = expr.optional ? emitter.nextLabel('opt_skip') : null;
+        const endLabel = expr.optional ? emitter.nextLabel('opt_end') : null;
 
         if (expr.optional) {
           emitter.emitJump(Opcode.JumpIfNullish, skipLabel!, calleeReg);
@@ -2927,8 +2927,8 @@ export class Compiler {
       member.property.loc?.start?.column || 0
     );
 
-    const skipLabel = member.optional ? `opt_skip_${emitter.getInstructionCount()}` : null;
-    const endLabel = member.optional ? `opt_end_${emitter.getInstructionCount()}` : null;
+    const skipLabel = member.optional ? emitter.nextLabel('opt_skip') : null;
+    const endLabel = member.optional ? emitter.nextLabel('opt_end') : null;
 
     if (member.optional) {
       emitter.emitJump(Opcode.JumpIfNullish, skipLabel!, objArg);
@@ -3366,8 +3366,8 @@ export class Compiler {
   ): number {
     const dest = targetReg ?? context.allocator.allocTemp();
 
-    const elseLabel = `cond_else_${emitter.getInstructionCount()}`;
-    const endLabel = `cond_end_${emitter.getInstructionCount()}`;
+    const elseLabel = emitter.nextLabel('cond_else');
+    const endLabel = emitter.nextLabel('cond_end');
 
     const testReg = this.compileExpression(expr.test, context, emitter);
     emitter.emitJump(Opcode.JumpIfFalse, elseLabel, testReg);
@@ -3977,8 +3977,8 @@ export class Compiler {
     emitter.emit(Opcode.Mov, arrReg, arrBlock, 0);
     context.allocator.releaseCallBlock(arrBlock, 1);
 
-    const startLabel = `rest_start_${emitter.getInstructionCount()}`;
-    const endLabel = `rest_end_${emitter.getInstructionCount()}`;
+    const startLabel = emitter.nextLabel('rest_start');
+    const endLabel = emitter.nextLabel('rest_end');
 
     emitter.createLabel(startLabel);
     emitter.emit(Opcode.Loop);
@@ -4137,7 +4137,7 @@ export class Compiler {
     emitter.emit(Opcode.LoadUndef, hasValueReg, 0, 0);
     emitter.emit(Opcode.Neq, hasValueReg, propReg, hasValueReg);
 
-    const skipLabel = `default_skip_${emitter.getInstructionCount()}`;
+    const skipLabel = emitter.nextLabel('default_skip');
     emitter.emitJump(Opcode.JumpIfTrue, skipLabel, hasValueReg);
 
     const defaultReg = this.compileExpression(pattern.right, context, emitter);
@@ -4174,7 +4174,7 @@ export class Compiler {
     emitter.emit(Opcode.LoadUndef, hasValueReg, 0, 0);
     emitter.emit(Opcode.Neq, hasValueReg, targetReg, hasValueReg);
 
-    const skipLabel = `default_skip_${emitter.getInstructionCount()}`;
+    const skipLabel = emitter.nextLabel('default_skip');
     emitter.emitJump(Opcode.JumpIfTrue, skipLabel, hasValueReg);
 
     const defaultReg = this.compileExpression(pattern.right, context, emitter);

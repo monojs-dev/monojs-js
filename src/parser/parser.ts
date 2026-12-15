@@ -687,7 +687,7 @@ export class Parser {
 
   private expect(value: string): Token {
     const token = this.current();
-    if (token.value !== value) {
+    if (!this.is(value)) {
       throw new SyntaxError(
         `Expected "${value}" but got "${token.value}" at ${token.line}:${token.column}`
       );
@@ -706,7 +706,17 @@ export class Parser {
   }
 
   private is(value: string): boolean {
-    return this.current().value === value;
+    const token = this.current();
+    // Literals may hold a `value` equal to a keyword or a punctuator
+    // (`'('`, `'if'`, `')=`) — they must never match a syntax token.
+    if (
+      token.type === TokenType.String ||
+      token.type === TokenType.Template ||
+      token.type === TokenType.Number
+    ) {
+      return false;
+    }
+    return token.value === value;
   }
 
   private isType(type: TokenType): boolean {

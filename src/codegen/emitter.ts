@@ -9,6 +9,7 @@ export class InstructionEmitter {
   private length: number;
 
   private labels: Map<string, number> = new Map();
+  private labelSeq = 0;
   private patches: Map<string, Array<{ ip: number; operandIndex: number; absolute: boolean }>> = new Map();
 
   private sourceMaps: SourceMapEntry[] = [];
@@ -91,6 +92,18 @@ export class InstructionEmitter {
 
   getInstructionCount(): number {
     return this.length / COUNT_WORD;
+  }
+
+  /**
+   * Unique label name for compiler-internal jumps.
+   *
+   * Labels must not be derived from the current instruction count: nested
+   * expressions are compiled *after* a label is minted, so the count is the
+   * same for the outer and the inner construct (e.g. `a && b && c` — both
+   * logical ends got `logical_end_<same>` → "Label already exists").
+   */
+  nextLabel(prefix: string): string {
+    return `${prefix}_${this.labelSeq++}`;
   }
 
   addSourceMapEntry(kind: SourceMapEntry['kind'], name: string | undefined, line: number, column: number): void {

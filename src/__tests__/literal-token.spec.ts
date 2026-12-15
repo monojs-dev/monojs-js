@@ -41,3 +41,39 @@ describe('literal token starts', () => {
     expect(stringConsts('const a = ' + src + ';')).toContain(sql);
   });
 });
+
+/**
+ * Regression: a literal whose value equals a keyword or a punctuator
+ * (`'('`, `'if'`, `')='`) used to be matched as a syntax token by the parser
+ * (`is()` compared `token.value` only), so `if (ch === '(')` failed to parse.
+ */
+describe('literals that look like syntax tokens', () => {
+  it('parses a string literal `(` inside an if condition', () => {
+    const out = new MonoJS().evaluate(
+      "const f = (ch) => { if (ch === '(') { return 'open'; } return 'other'; } f('(') + ',' + f('a')"
+    );
+    expect(out).toBe('open,other');
+  });
+
+  it('parses a string literal `)` and keywords as values', () => {
+    const out = new MonoJS().evaluate(
+      "const a = ')'; const b = 'if'; [a, b].join('|')"
+    );
+    expect(out).toBe(')|if');
+  });
+
+  it('runs a loop that compares characters with literal `(` / `)`', () => {
+    const out = new MonoJS().evaluate(`
+      const f = (s) => {
+        let depth = 0;
+        for (let i = 0; i < s.length; i++) {
+          const ch = s[i];
+          if (ch === '(') { depth += 1; } else if (ch === ')') { depth -= 1; }
+        }
+        return depth;
+      };
+      f('(a)') + ',' + f('(');
+    `);
+    expect(out).toBe('0,1');
+  });
+});

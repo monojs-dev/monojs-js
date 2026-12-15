@@ -219,3 +219,38 @@ describe('captures inside nested helpers', () => {
     expect(evaluate('fun outer(n) { fun inner() { n = 5; } inner(); return n; } outer(0)')).toBe(5);
   });
 });
+
+describe('nested control-flow labels are unique', () => {
+  // Regression: compiler-internal labels were named from the instruction count
+  // taken *before* sub-expressions were compiled, so nested constructs got the
+  // same label name — "Label \"logical_end_N\" already exists".
+  it('chained logical expressions compile and evaluate', () => {
+    expect(evaluate('const f = (a, b, c) => a && b && c; [f(1, 2, 3), f(1, 0, 3), f(0, 2, 3)]')).toEqual([
+      true, 0, 0,
+    ].map((v) => (v === true ? 3 : v)));
+  });
+
+  it('a logical expression inside an if condition with a return works', () => {
+    const out = evaluate(`
+      const f = (code) => {
+        let depth = 0;
+        for (let i = 0; i < 3; i++) {
+          if (code === 40) { depth += 1; } else if (code === 41) { depth -= 1; } else if (depth === 0 && code >= 48 && code <= 57) { return 1; }
+        }
+        return 0;
+      };
+      f(53) + ',' + f(40);
+    `);
+    expect(out).toBe('1,0');
+  });
+
+  it('nested ifs inside a for loop with else branches compile', () => {
+    expect(
+      evaluate(`
+        let n = 0;
+        for (let i = 0; i < 3; i++) { if (i === 0) { n = 10; } else { n = n + i; } }
+        n;
+      `)
+    ).toBe(13);
+  });
+});
