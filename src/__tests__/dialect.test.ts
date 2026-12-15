@@ -254,3 +254,33 @@ describe('nested control-flow labels are unique', () => {
     ).toBe(13);
   });
 });
+
+describe('compound assignment on module-level bindings', () => {
+  // Regression: a compound assignment (`i += 1`) on a module-level (cell)
+  // binding wrote into the temp register returned by `compileIdentifier`
+  // instead of the cell — the variable stayed unchanged (and `while (i < 3) {
+  // i += 1 }` looped forever).
+  it('updates a top-level let with +=', () => {
+    expect(evaluate('let i = 0; i += 1; i;')).toBe(1);
+  });
+
+  it('accumulates in a top-level for loop', () => {
+    expect(evaluate('let s = 0; for (let k = 0; k < 4; k++) { s += k; } s;')).toBe(6);
+  });
+
+  it('a top-level while loop with += terminates', () => {
+    expect(evaluate('let i = 0; while (i < 3) { i += 1; } i;')).toBe(3);
+  });
+
+  it('still updates a local (fast path) and an upvalue', () => {
+    expect(
+      evaluate(`
+        const f = () => { let x = 1; x += 2; return x; };
+        let outer = 1;
+        let bump = () => { outer += 5; };
+        bump();
+        f() + outer;
+      `)
+    ).toBe(9);
+  });
+});

@@ -3051,19 +3051,24 @@ export class Compiler {
     context.inAssignment = true;
 
     if (expr.operator !== '=' && expr.left.type === 'Identifier') {
-      const leftReg = this.compileIdentifier(expr.left, context, emitter);
+      // Fast path: only when the target is a plain local register — writing the
+      // result back into it updates the variable. Module cells / upvalues /
+      // protected globals are read into a temp register by `compileIdentifier`,
+      // so a compound assignment (`i += 1`) written there never reaches the
+      // actual binding — those go through `emitAssignment` below.
+      const localReg = this.localRegisterOf(expr.left.name, context);
 
-      if (leftReg !== undefined) {
+      if (localReg !== undefined) {
         const opcode = this.getBinaryOpcode(expr.operator.slice(0, -1));
 
         const right = this.compileExpression(expr.right, context, emitter);
 
-        emitter.emit(opcode, leftReg, leftReg, right);
+        emitter.emit(opcode, localReg, localReg, right);
         context.allocator.freeTemp(right);
 
         context.inAssignment = savedInAssignment;
 
-        return leftReg;
+        return localReg;
       }
     }
 
@@ -3089,6 +3094,34 @@ export class Compiler {
 
     context.inAssignment = savedInAssignment;
     return targetReg;
+  }
+
+  /**
+   * Local register for `name` if it resolves to a plain register (mirrors the
+   * precedence in `compileIdentifier`).
+   *
+   * Returns `undefined` for module cells, captured locals/vars and protected
+   * globals — `compileIdentifier` reads those into a temp register, so the
+   * result of a compound assignment must be stored via `emitAssignment`.
+   */
+  private localRegisterOf(name: string, context: CompileContext): number | undefined {
+    if (context.globals) {
+      const slot = context.globals.getProtectedSlot(name);
+      if (slot !== undefined && slot !== -1) return undefined;
+    }
+
+    if (
+      context.mode === 'module' &&
+      context.moduleCells &&
+      context.moduleCells.getEntry(name) !== undefined
+    ) {
+      return undefined;
+    }
+
+    if (context.capturedLocals.get(name) !== undefined) return undefined;
+    if (context.capturedVars.find((cv) => cv.name === name)) return undefined;
+
+    return context.allocator.getLocalReg(name);
   }
 
   private compileAssignmentTargetValue(
